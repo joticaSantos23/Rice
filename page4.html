@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Carrera 3D - Juego</title>
+<style>
+  html,body { height:100%; margin:0; background:#000; overflow:hidden; }
+  #overlay {
+    position: absolute; left: 10px; top: 10px; color: #0ff; font-family: Arial, sans-serif;
+    background: rgba(0,0,0,0.35); padding: 8px 12px; border-radius: 6px;
+    border: 1px solid rgba(0,255,255,0.12);
+  }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<div id="overlay">
+  <div><strong>Controles:</strong> ← → girar • ↑ acelerar • ↓ frenar</div>
+  <div id="dist">Distancia: 0 / 3000</div>
+  <div id="time">Tiempo: 0.00 s</div>
+  <div id="pos">Posición provisional: -</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script>
+
+const GOAL_DISTANCE = 3000; 
+const TRACK_LENGTH = GOAL_DISTANCE;
+const PLAYER_COLOR = 0x00ffcc;
+const RIVAL_COLORS = [0xff0033, 0xffcc00, 0x00aaff];
+const NUM_RIVALS = 3;
+const WIDTH = window.innerWidth;
+const HEIGHT = window.innerHeight;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x000000, 0.0007);
+
+const camera = new THREE.PerspectiveCamera(60, WIDTH/HEIGHT, 0.1, 10000);
+camera.position.set(0, 10, 30);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(WIDTH, HEIGHT);
+renderer.setClearColor(0x02020a);
+document.body.appendChild(renderer.domElement);
+
+window.addEventListener('resize', ()=> {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+
+const amb = new THREE.AmbientLight(0xffffff, 0.4);
+scene.add(amb);
+const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+dir.position.set(5,10,7);
+scene.add(dir);
+
+
+const trackGroup = new THREE.Group();
+scene.add(trackGroup);
+
+const trackWidth = 20;
+const trackGeometry = new THREE.PlaneGeometry(trackWidth, TRACK_LENGTH, 1, 1);
+const trackMaterial = new THREE.MeshBasicMaterial({ color: 0x111111 });
+const track = new THREE.Mesh(trackGeometry, trackMaterial);
+track.rotation.x = -Math.PI/2;
+track.position.z = -TRACK_LENGTH/2 + 200; // shift so start near z=0
+trackGroup.add(track);
+
+// lane markers (repeating stripes)
+const stripeGeom = new THREE.BoxGeometry(0.6, 0.02, 10);
+const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+for (let z = 0; z < TRACK_LENGTH; z += 20) {
+  const s1 = new THREE.Mesh(stripeGeom, stripeMat);
+  s1.position.set(-trackWidth/4, 0.01, -z - 5);
+  s1.rotation.x = -Math.PI/2;
+  trackGroup.add(s1);
+
+  const s2 = new THREE.Mesh(stripeGeom, stripeMat);
+  s2.position.set(trackWidth/4, 0.01, -z - 5);
+  s2.rotation.x = -Math.PI/2;
+  trackGroup.add(s2);
+}
+
+// borders
+const borderGeom = new THREE.BoxGeometry(1, 1, TRACK_LENGTH);
+const borderMat = new THREE.MeshBasicMaterial({ color: 0x222244 });
+const leftBorder = new THREE.Mesh(borderGeom, borderMat);
+leftBorder.position.set(-trackWidth/2 - 0.5, 0.5, -TRACK_LENGTH/2 + track.position.z);
+scene.add(leftBorder);
+const rightBorder = leftBorder.clone();
+rightBorder.position.set(trackWidth/2 + 0.5, 0.5, -TRACK_LENGTH/2 + track.position.z);
+scene.add(rightBorder);
+
+// ---------- Player & rivals (simple box vehicles) ----------
+function createVehicle(color){
+  const g = new THREE.BoxGeometry(2, 1, 4);
+  const m = new THREE.MeshLambertMaterial({ color });
+  const mesh = new THREE.Mesh(g, m);
+  return mesh;
+}
+
+const player = {
+  mesh: createVehicle(PLAYER_COLOR),
+  x: 0,
+  z: 10, // position along track (z decreases as we go forward)
+  speed: 0,
+  maxSpeed: 6.0,
+  accel: 0.08,
+  steer: 0,
+  width: 2,
+  distance: 0
+};
+player.mesh.position.set(player.x, 0.7, player.z);
+scene.add(player.mesh);
+
+const rivals = [];
+for (let i=0;i<NUM_RIVALS;i++){
+  const startZ =  - (i+1) * 20; // staggered ahead
+  const rx = (i - 1) * 4; // spread across lanes: -4,0,4
+  const r = {
+    mesh: createVehicle(RIVAL_COLORS[i%RIVAL_COLORS.length]),
+    x: rx,
+    z: startZ + 80, // ahead so they start a bit forward
+    speed: 3.5 + Math.random()*1.5,
+    steerTarget: rx,
+    distance: 0,
+    name: ['IA-X7','CyberNova','QuantumX'][i] || ('Rival'+(i+1))
+  };
+  r.mesh.position.set(r.x, 0.7, r.z);
+  scene.add(r.mesh);
+  rivals.push(r);
+}
+
+// ---------- Camera follow offset ----------
+const cameraOffset = new THREE.Vector3(0, 8, 18);
+
+// ---------- HUD elements ----------
+const distEl = document.getElementById('dist');
+const timeEl = document.getElementById('time');
+const posEl = document.getElementById('pos');
+
+// ---------- Controls ----------
+const keys = { ArrowLeft:false, ArrowRight:false, ArrowUp:false, ArrowDown:false };
+window.addEventListener('keydown', e => { if (e.key in keys) keys[e.key]=true; });
+window.addEventListener('keyup', e => { if (e.key in keys) keys[e.key]=false; });
+
+// ---------- Race state ----------
+let raceStart = performance.now();
+let raceOver = false;
+let finalResults = []; // {name, time}
+
+// ---------- Main update ----------
+function update(dt){
+  if (raceOver) return;
+
+  // Player acceleration / speed
+  if (keys.ArrowUp) player.speed += player.accel;
+  else player.speed -= player.accel * 0.6;
+  if (keys.ArrowDown) player.speed -= player.accel * 1.2;
+
+  // clamp speed
+  player.speed = Math.max(0, Math.min(player.speed, player.maxSpeed));
+
+  // steering
+  const steerAmount = 0.08 + (player.speed / player.maxSpeed) * 0.04;
+  if (keys.ArrowLeft) player.x -= steerAmount * 5;
+  if (keys.ArrowRight) player.x += steerAmount * 5;
+  // limit lane
+  const halfTrack = (trackWidth/2)-2;
+  player.x = Math.max(-halfTrack, Math.min(halfTrack, player.x));
+
+  // move forward: we simulate by moving player.z more negative as distance increases
+  player.z -= player.speed * dt * 60; // multiplier to balance feel
+  player.distance = -player.z + 10; // distance travelled from start
+
+  // update player mesh
+  player.mesh.position.set(player.x, 0.7, player.z);
+  player.mesh.rotation.y = (player.x / 8) * 0.35; // slight rotation when steering
+
+  // Rivals: simple AI - try to reach a forward target and vary speed
+  rivals.forEach((r, idx) => {
+    // vary speed a bit
+    r.speed += (Math.random() - 0.5) * 0.02;
+    r.speed = Math.max(2.8, Math.min(6.5, r.speed));
+
+    // simple lane keeping: slowly move toward steerTarget with small noise
+    const noise = (Math.random()-0.5)*0.06;
+    r.x += (r.steerTarget - r.x) * 0.02 + noise;
+    // occasionally change lane target a bit (lane drift)
+    if (Math.random() < 0.003) r.steerTarget = (Math.random()*2 -1) * (trackWidth/2 - 3);
+
+    // move forward relative to player speed to maintain dynamic race
+    r.z -= r.speed * dt * 60;
+    r.distance = -r.z + 10;
+
+    r.mesh.position.set(r.x, 0.7, r.z);
+    r.mesh.rotation.y = (r.x / 8) * 0.2;
+  });
+
+  // camera follows player
+  const desiredCamPos = new THREE.Vector3(player.x + cameraOffset.x, cameraOffset.y, player.z + cameraOffset.z);
+  camera.position.lerp(desiredCamPos, 0.12);
+  camera.lookAt(new THREE.Vector3(player.x, 0.5, player.z - 10));
+
+  // update HUD
+  distEl.textContent = `Distancia: ${Math.min(Math.floor(player.distance), GOAL_DISTANCE)} / ${GOAL_DISTANCE}`;
+  const elapsed = (performance.now() - raceStart) / 1000;
+  timeEl.textContent = `Tiempo: ${elapsed.toFixed(2)} s`;
+
+  // provisional position: count how many vehicles have distance > player.distance (smaller is ahead)
+  const pos = 1 + rivals.reduce((acc, r) => acc + (r.distance > player.distance ? 1 : 0), 0);
+  posEl.textContent = `Posición provisional: ${pos} / ${rivals.length + 1}`;
+
+  // check finishes
+  // if a competitor crosses goal and not recorded, push result
+  if (!raceOver) {
+    // record finish times
+    // check player
+    if (player.distance >= GOAL_DISTANCE && !finalResults.some(x=>x.name==='Jugador')) {
+      finalResults.push({ name: 'Jugador', time: elapsed });
+    }
+    rivals.forEach(r => {
+      if (r.distance >= GOAL_DISTANCE && !finalResults.some(x=>x.name===r.name)) {
+        finalResults.push({ name: r.name, time: elapsed + (Math.random()*1.2 - 0.6) }); // small jitter
+      }
+    });
+
+    // if all finished or player finished and some time passed, finish race
+    if (finalResults.length >= rivals.length + 1) {
+      finishRace();
+    }
+  }
+}
+
+// ---------- finish handling ----------
+function finishRace(){
+  raceOver = true;
+  // sort by time ascending
+  finalResults.sort((a,b)=>a.time - b.time);
+
+  // compute player's position
+  const playerPos = finalResults.findIndex(r => r.name === 'Jugador') + 1;
+
+  // save to localStorage for page5
+  localStorage.setItem('ranking', JSON.stringify(finalResults));
+  localStorage.setItem('tiempoJugador', finalResults.find(r=>r.name==='Jugador').time.toFixed(2));
+  localStorage.setItem('posicionFinal', playerPos);
+  localStorage.setItem('carreraCompletada', 'true'); // unlock legendaria
+  // preserve pista/nave if earlier pages set them
+  // optional: keep ultimaPista/naveElegida as-is
+
+  // small celebration visual (flash)
+  let flashT = 0;
+  const flash = () => {
+    flashT++;
+    renderer.setClearColor(flashT%2 ? 0xffffee : 0x02020a);
+    if (flashT < 6) setTimeout(flash, 120);
+    else {
+      renderer.setClearColor(0x02020a);
+      // redirect to results after short pause
+      setTimeout(()=> window.location.href = 'page5.html', 900);
+    }
+  };
+  flash();
+}
+
+// ---------- render loop ----------
+let last = performance.now();
+function loop(now){
+  const dt = (now - last) / 1000;
+  last = now;
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ---------- small helper: draw finish line as 3D object ----------
+const finishGeom = new THREE.BoxGeometry(trackWidth, 0.2, 2);
+const finishMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const finishMesh = new THREE.Mesh(finishGeom, finishMat);
+finishMesh.position.set(0, 0.11, -GOAL_DISTANCE + 10); // position at goal
+scene.add(finishMesh);
+
+// optional: decorative skybox-ish stripes
+for (let i=0;i<120;i++){
+  const p = new THREE.Mesh(new THREE.BoxGeometry(2,0.1,8), new THREE.MeshBasicMaterial({color: 0x003344, opacity: 0.05, transparent:true}));
+  p.position.set((Math.random()-0.5)*40, Math.random()*10+4, -i*40);
+  p.rotation.y = Math.random()*Math.PI;
+  scene.add(p);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>FINAL RACE 3D</title>
+<style>
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Arial Black', Arial, sans-serif;
+    color: #fff;
+    overflow: hidden; /* evita scroll */
+    background: linear-gradient(-45deg, #000, #0a0a0a, #111, #1a1a1a);
+    background-size: 400% 400%;
+    animation: bgMove 15s infinite alternate;
+  }
+
+  @keyframes bgMove {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 100% 50%; }
+  }
+
+  .hero-section {
+    position: relative;
+    width: 100%;
+    height: 100vh; /* toda la pantalla */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    overflow: hidden;
+    flex-direction: column;
+    padding: 0 20px;
+  }
+
+  .background-video {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: translate(-50%, -50%);
+    z-index: 0;
+  }
+
+  .hero-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    z-index: 1;
+  }
+
+  .hero-content {
+    position: relative;
+    z-index: 2;
+    max-width: 1000px;
+  }
+
+  h1 {
+    font-size: 4em;
+    text-transform: uppercase;
+    text-shadow: 0 0 20px #0ff, 0 0 50px #ff0099;
+    animation: neonPulse 2s infinite alternate;
+    margin: 0 0 10px 0;
+  }
+
+  @keyframes neonPulse {
+    0% { text-shadow: 0 0 20px #0ff, 0 0 50px #ff0099; }
+    100% { text-shadow: 0 0 30px #ff0099, 0 0 80px #0ff; }
+  }
+
+  h2 {
+    font-size: 1.8em;
+    text-transform: uppercase;
+    color: #ff6699;
+    margin: 0 0 10px 0;
+    text-shadow: 0 0 10px #ff6699;
+  }
+
+  p {
+    font-family: Arial, sans-serif;
+    line-height: 1.4;
+    max-width: 800px;
+    margin: 0 auto 20px auto;
+    font-size: 1em;
+  }
+
+  .btn-container {
+    margin-top: 15px;
+  }
+
+  .btn {
+    display: inline-block;
+    margin: 10px;
+    background: #ff6699;
+    color: #000;
+    padding: 12px 25px;
+    border-radius: 30px;
+    text-decoration: none;
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: 0.9em;
+    letter-spacing: 1px;
+    transition: all 0.3s ease;
+    box-shadow: 0 0 15px #ff6699, 0 0 25px #ff0099;
+  }
+
+  .btn:hover {
+    transform: translateY(-5px) scale(1.1);
+    background-color: #0ff;
+    box-shadow: 0 0 20px #0ff, 0 0 40px #00ffff;
+  }
+</style>
+</head>
+<body>
+
+  <div class="hero-section">
+    <video autoplay muted loop class="background-video">
+      <source src="FINAL RICE 3D.mp4" type="video/mp4">
+      Tu navegador no soporta videos HTML5.
+    </video>
+    <div class="hero-overlay"></div>
+    <div class="hero-content">
+      <h1>FINAL RACE 3D</h1>
+      <h2>La velocidad no conoce límites</h2>
+      <p>Prepárate para la experiencia de carreras más intensa que hayas vivido. Personaliza tu nave y enfréntate a pistas futuristas donde la adrenalina nunca se detiene.</p>
+      <div class="btn-container">
+        <a href="page2.html" class="btn">Empezar Carrera</a>
+        <a href="page5.html" class="btn">Ver Ranking</a>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
